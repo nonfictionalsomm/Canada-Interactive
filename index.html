@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wines of Canada: An Interactive Analysis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals -->
+    <!-- Application Structure Plan: The application is structured as a region-first single-page application (SPA). Instead of a linear report, the user is presented with a main navigation for an Overview and each major province (BC, ON, QC, NS). This is more intuitive for users who typically explore wine by place. Each regional view contains a sub-navigation (tabs) for Terroir, Grapes, Appellations, and Gastronomy. This chunking of information prevents cognitive overload and allows for focused, non-linear exploration. This interactive dashboard model was chosen over a static report to make the dense, data-rich content more engaging, comparable, and easier to digest for advanced study. -->
+    <!-- Visualization & Content Choices: Report Info: National/Regional production -> Goal: Compare -> Viz: Bar/Donut Chart -> Interaction: Hover tooltips -> Justification: Quickly shows relative scale and composition. Library: Chart.js (Canvas). Report Info: Appellation Hierarchy -> Goal: Organize/Explore -> Presentation: Interactive nested HTML divs -> Interaction: Click to view details -> Justification: Visually represents complex legal/geographic hierarchies in an intuitive, explorable way without needing graphics. Method: HTML/CSS/JS. Report Info: Detailed text (terroir, grapes) -> Goal: Inform -> Presentation: Themed content cards -> Interaction: N/A -> Justification: Breaks text into readable, scannable segments. Method: HTML/Tailwind. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FDFBF8;
+            color: #4A4A4A;
+        }
+        .nav-button, .tab-button {
+            transition: all 0.3s ease;
+        }
+        .nav-button.active {
+            background-color: #8B5A2B;
+            color: #FFFFFF;
+            font-weight: 600;
+        }
+        .nav-button:not(.active):hover {
+            background-color: #EAE3D9;
+        }
+        .tab-button.active {
+            border-bottom-color: #8B5A2B;
+            color: #8B5A2B;
+            font-weight: 600;
+        }
+        .content-section, .tab-content {
+            display: none;
+        }
+        .content-section.active, .tab-content.active {
+            display: block;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 350px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+        .appellation-box {
+            border: 1px solid #D1C7B8;
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            background-color: #FFFFFF;
+            margin-bottom: 0.5rem;
+            cursor: pointer;
+        }
+        .appellation-box:hover {
+            border-color: #8B5A2B;
+        }
+        .appellation-box[data-details]:hover {
+            background-color: #FDFBF8;
+            border-color: #8B5A2B;
+        }
+        .sub-region-container {
+            padding-left: 2rem;
+            border-left: 2px solid #EAE3D9;
+            margin-left: 1rem;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <header class="bg-white/80 backdrop-blur-md shadow-sm sticky top-0 z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <h1 class="text-3xl font-bold text-[#8B5A2B]">Wines of Canada: An Interactive Analysis</h1>
+            <p class="text-md text-gray-600 mt-1">An advanced-level overview of Canada's primary wine-growing regions.</p>
+        </div>
+    </header>
+
+    <nav class="bg-white border-b border-gray-200">
+        <div id="main-nav" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex space-x-2 md:space-x-4">
+            <button data-view="overview" class="nav-button active py-3 px-4 text-sm md:text-base font-medium rounded-t-lg">Overview</button>
+            <button data-view="bc" class="nav-button py-3 px-4 text-sm md:text-base font-medium rounded-t-lg">British Columbia</button>
+            <button data-view="on" class="nav-button py-3 px-4 text-sm md:text-base font-medium rounded-t-lg">Ontario</button>
+            <button data-view="qc" class="nav-button py-3 px-4 text-sm md:text-base font-medium rounded-t-lg">Quebec</button>
+            <button data-view="ns" class="nav-button py-3 px-4 text-sm md:text-base font-medium rounded-t-lg">Nova Scotia</button>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
+
+        <section id="overview" class="content-section active">
+            <div class="bg-white p-6 rounded-lg shadow-sm mb-8">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-3">Exploring Canadian Wine</h2>
+                <p class="text-gray-700 leading-relaxed">
+                    Canada's wine landscape is defined by its cool-climate viticulture, stretching across a vast and diverse geography. While Ontario and British Columbia are the largest producers, Quebec and Nova Scotia have carved out unique identities with specialized grapes and wine styles. The national standard for quality is the Vintners Quality Alliance (VQA) system, which authenticates the origin and quality of wines. This interactive guide provides a detailed analysis of these four key regions, exploring their unique terroir, signature grape varieties, and gastronomic culture.
+                </p>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div class="bg-white p-6 rounded-lg shadow-sm">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-4 text-center">National Wine Production (Approx. % of Total)</h3>
+                    <div class="chart-container">
+                        <canvas id="nationalProductionChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-sm">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-4 text-center">Key Grape Varieties Across Canada</h3>
+                    <div class="chart-container">
+                        <canvas id="nationalGrapesChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="bc" class="content-section">
+        </section>
+        <section id="on" class="content-section">
+        </section>
+        <section id="qc" class="content-section">
+        </section>
+        <section id="ns" class="content-section">
+        </section>
+
+    </main>
+    
+    <footer class="bg-white mt-12 border-t">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-gray-500">
+            <p>&copy; 2025 Data-Driven Wine Analysis. All data is illustrative and based on publicly available information for educational purposes.</p>
+        </div>
+    </footer>
+
+    <div id="appellation-modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden items-center justify-center p-4 transition-opacity duration-300">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto transform transition-all duration-300 scale-95 opacity-0">
+            <div class="sticky top-0 bg-white p-5 border-b flex justify-between items-center">
+                <h3 id="modal-title" class="text-2xl font-semibold text-amber-900">Appellation Details</h3>
+                <button id="modal-close-btn" class="text-gray-500 hover:text-gray-800 text-3xl font-bold">&times;</button>
+            </div>
+            <div id="modal-content" class="p-6 leading-relaxed">
+                <p>Details about the selected appellation will appear here.</p>
+            </div>
+        </div>
+    </div>
+
+
+<script>
+const wineData = {
+    overview: {
+        production: {
+            labels: ['Ontario', 'British Columbia', 'Quebec', 'Nova Scotia'],
+            data: [65, 30, 4, 1]
+        },
+        grapes: {
+            labels: ['Riesling', 'Chardonnay', 'Pinot Noir', 'Vidal', 'Cabernet Franc', 'Merlot', 'Hybrids'],
+            data: [18, 15, 12, 11, 10, 9, 25]
+        }
+    },
+    bc: {
+        name: 'British Columbia',
+        intro: 'British Columbia\'s wine industry is centered in the Okanagan Valley, a semi-arid region known for its diverse microclimates. This diversity allows for the successful cultivation of a wide range of grape varieties, from powerful Bordeaux-style reds to crisp, aromatic whites. The modern quality revolution began in the 1990s with a focus on Vitis vinifera.',
+        terroir: {
+            title: 'Terroir & Climate',
+            intro: 'The primary viticultural areas are located in deep valleys, benefiting from a rain shadow effect. Long daylight hours during the growing season and significant diurnal shifts are key to developing ripe fruit with balanced acidity.',
+            stats: [
+                { label: 'Primary GI', value: 'Okanagan Valley' },
+                { label: 'Avg. GDD', value: '1400-1500' },
+                { label: 'Avg. Precipitation', value: '300-400mm' },
+                { label: 'Viticultural Risks', value: 'Winter freeze, wildfires, spring frosts' }
+            ],
+            soils: [
+                { name: 'Glacial & Fluvial Deposits', desc: 'Predominantly sandy loam and gravel soils, providing excellent drainage, ideal for deep-rooted vines.' },
+                { name: 'Volcanic Influence', desc: 'In some areas, volcanic rock contributes to mineral complexity in the wines.' }
+            ]
+        },
+        grapes: {
+            title: 'Grapes & Styles',
+            intro: 'BC excels with both red and white varieties. Merlot is the most planted grape, followed closely by Pinot Gris, Chardonnay, and Pinot Noir. Syrah from the southern Okanagan has gained international acclaim.',
+            chart: { labels: ['Merlot', 'Pinot Gris', 'Chardonnay', 'Pinot Noir', 'Cabernet Sauvignon', 'Syrah'], data: [15, 14, 11, 10, 8, 7] },
+            varieties: [
+                { name: 'Merlot', desc: 'Plush, full-bodied reds with dark fruit flavors.' },
+                { name: 'Pinot Gris', desc: 'Aromatic whites, often with notes of pear, apple, and a rich texture.' },
+                { name: 'Syrah', desc: 'Spicy, complex reds with black pepper and dark berry notes.' },
+            ]
+        },
+        appellations: {
+            title: 'Appellations (GIs)',
+            intro: 'British Columbia uses a system of Geographical Indications (GIs). The Okanagan Valley is the largest and most important, with several defined sub-GIs that reflect distinct terroir differences.',
+            hierarchy: {
+                name: 'British Columbia (Provincial GI)',
+                subRegions: [
+                    { name: 'Okanagan Valley', 
+                      details: { title: 'Okanagan Valley', type: 'Geographical Indication', established: '1990', profile: 'A long, narrow valley stretching over 250km, containing four distinct sub-regions. It is a semi-arid desert climate with very low rainfall and high summer temperatures, moderated by the deep Okanagan Lake. This diversity allows for a wide range of grapes, from Riesling in the north to Syrah and Cabernet Sauvignon in the south.', producers: 'Mission Hill, Quails\' Gate, CedarCreek, Nk\'Mip Cellars' },
+                      subRegions: [
+                        { name: 'Golden Mile Bench', details: { title: 'Golden Mile Bench', type: 'Sub-Geographical Indication', established: '2015', profile: 'The first sub-GI of BC, located on a west-facing slope that captures morning sun, protecting it from intense late-afternoon heat. Gravelly, alluvial fan soils are well-drained. The warmer microclimate is ideal for ripening full-bodied red wines like Merlot and Cabernet Franc.', producers: 'Tinhorn Creek, Burrowing Owl, CheckMate' } }, 
+                        { name: 'Naramata Bench', details: { title: 'Naramata Bench', type: 'Sub-Geographical Indication', established: '2019', profile: 'A west-facing bench known for its afternoon sun and lake-effect breezes. The soils are a complex mix of glacial silts and sandy loam, creating aromatic and intensely flavored wines. Particularly noted for Pinot Gris, Chardonnay, and Pinot Noir.', producers: 'Poplar Grove, Laughing Stock, Lake Breeze' } }, 
+                        { name: 'Okanagan Falls', details: { title: 'Okanagan Falls', type: 'Sub-Geographical Indication', established: '2018', profile: 'Located on benches on both sides of the valley, this area has varied soils from sandy loam to gravel. It is a transitional climate zone, cooler than the south but warmer than the north, excelling with Riesling, Pinot Noir, and Chardonnay.', producers: 'Blue Mountain, Meyer Family Vineyards, See Ya Later Ranch' } }, 
+                        { name: 'Skaha Bench', details: { title: 'Skaha Bench', type: 'Sub-Geographical Indication', established: '2019', profile: 'A contiguous west-facing slope with sandy and gravelly soils. The aspect provides excellent sun exposure for ripening, while Skaha Lake offers moderation. Known for aromatic whites and elegant red wines like Pinot Noir and Merlot.', producers: 'Painted Rock, Blasted Church, Pentâge' } }
+                    ]},
+                    { name: 'Similkameen Valley' },
+                    { name: 'Fraser Valley' },
+                    { name: 'Vancouver Island' }
+                ]
+            }
+        },
+        gastronomy: {
+            title: 'Gastronomy',
+            intro: 'The cuisine of BC is heavily influenced by its Pacific coastline and abundant local produce. Wine pairings often feature fresh, locally sourced ingredients.',
+            dishes: [
+                { name: 'Wild Salmon', pairing: 'Okanagan Pinot Noir or Rosé' },
+                { name: 'Spot Prawns', pairing: 'Dry Riesling or Pinot Gris' },
+                { name: 'Fraser Valley Duck', pairing: 'Merlot or Syrah' },
+            ]
+        }
+    },
+    on: {
+        name: 'Ontario',
+        intro: 'Ontario is Canada\'s largest wine-producing province, with the Niagara Peninsula being the most significant region. The moderating influence of Lake Ontario and the Niagara Escarpment creates a unique microclimate for cool-climate viticulture. The region is world-famous for its high-quality Icewine.',
+        terroir: {
+            title: 'Terroir & Climate',
+            intro: 'The Niagara Escarpment, a UNESCO Biosphere Reserve, provides slopes with good air and water drainage, while Lake Ontario moderates temperatures, protecting vines from extreme cold in winter and heat in summer.',
+            stats: [
+                { label: 'Primary GI', value: 'Niagara Peninsula' },
+                { label: 'Avg. GDD', value: '1300-1450' },
+                { label: 'Avg. Precipitation', value: '800mm' },
+                { label: 'Viticultural Risks', value: 'Winter freeze, humidity-related diseases' }
+            ],
+            soils: [
+                { name: 'Clay Loam', desc: 'Heavy soils derived from glacial till, retain water well, suited for Chardonnay and Pinot Noir.' },
+                { name: 'Limestone & Shale', desc: 'Beneath the clay, the bedrock of the escarpment provides excellent minerality.' }
+            ]
+        },
+        grapes: {
+            title: 'Grapes & Styles',
+            intro: 'Cool-climate varieties dominate. Riesling, Chardonnay, Cabernet Franc, and Pinot Noir are the stars. Ontario is the world\'s leading producer of Icewine, typically made from Vidal or Riesling.',
+            chart: { labels: ['Chardonnay', 'Riesling', 'Vidal', 'Cabernet Franc', 'Pinot Noir'], data: [20, 18, 15, 12, 10] },
+            varieties: [
+                { name: 'Riesling', desc: 'Ranges from bone-dry to sweet, with high acidity and notes of citrus and stone fruit.' },
+                { name: 'Cabernet Franc', desc: 'A signature red, with raspberry, herbal, and bell pepper notes.' },
+                { name: 'Icewine', desc: 'Intensely sweet and concentrated dessert wine made from frozen grapes.' },
+            ]
+        },
+        appellations: {
+            title: 'Appellations (VQA)',
+            intro: 'Ontario\'s VQA system is highly developed, with broad regional appellations and numerous sub-appellations based on specific terroir.',
+            hierarchy: {
+                name: 'Ontario (Provincial Appellation)',
+                subRegions: [
+                    { name: 'Niagara Peninsula', 
+                      details: { title: 'Niagara Peninsula', type: 'Regional Appellation', established: '1999 (VQA)', profile: 'Canada\'s largest viticultural area, defined by the moderating effects of Lake Ontario and the Niagara Escarpment. The escarpment creates varied elevations and aspects, while the lake provides a crucial buffer against extreme temperatures, enabling the production of high-quality cool-climate wines.', producers: 'Inniskillin, Cave Spring, Henry of Pelham' },
+                      subRegions: [
+                        { name: 'Niagara Escarpment', subRegions: [
+                            {name: 'Beamsville Bench', details: { title: 'Beamsville Bench', type: 'Sub-Appellation', established: '2002', profile: 'A sub-appellation situated on the slopes of the Niagara Escarpment. Known for its dolomitic limestone-rich clay soils with excellent drainage. The airflow from the escarpment and lake breezes create a dynamic terroir perfect for producing mineral-driven, high-acidity Riesling and Chardonnay.', producers: 'Thirty Bench, Hidden Bench, Fielding Estate' } }, 
+                            {name: 'Twenty Mile Bench', details: { title: 'Twenty Mile Bench', type: 'Sub-Appellation', established: '2005', profile: 'Characterized by a double bench formation and complex soils of clay, silt, and limestone. It is slightly cooler than other benches, leading to wines with pronounced elegance and aromatic complexity, especially Riesling, Chardonnay, and Pinot Noir.', producers: 'Cave Spring Cellars, Cloudsley Cellars, Tawse Winery' } }, 
+                            {name: 'Short Hills Bench', details: { title: 'Short Hills Bench', type: 'Sub-Appellation', established: '2005', profile: 'A unique, bowl-shaped slope formed by an ancient river. The soils are a mix of sand and clay loam over shale. This topography creates a slightly warmer microclimate, well-suited for Chardonnay, Pinot Noir, and Cabernet Franc.', producers: 'Henry of Pelham Family Estate' } }
+                        ] },
+                        { name: 'Niagara-on-the-Lake', 
+                          details: { title: 'Niagara-on-the-Lake', type: 'Regional Appellation', established: '2005', profile: 'A flatter, warmer area closer to Lake Ontario. The soils are predominantly sandy and clay loams, which retain heat and promote ripeness. This region is known for producing riper, more fruit-forward styles, including aromatic whites and full-bodied reds like Merlot and Cabernet Franc.', producers: 'Stratus, Peller Estates, Jackson-Triggs' },
+                          subRegions: [{name: 'Niagara River'}, {name: 'Four Mile Creek'}] }
+                    ]},
+                    { name: 'Prince Edward County' },
+                    { name: 'Lake Erie North Shore' }
+                ]
+            }
+        },
+        gastronomy: {
+            title: 'Gastronomy',
+            intro: 'The region\'s cuisine is farm-to-table focused. Niagara is famous for its peaches, cherries, and artisanal cheeses.',
+            dishes: [
+                { name: 'Niagara Peaches & Prosciutto', pairing: 'Dry Riesling' },
+                { name: 'Seared Lake Erie Perch', pairing: 'Unoaked Chardonnay' },
+                { name: 'Pork with Apple Compote', pairing: 'Cabernet Franc or Pinot Noir' },
+            ]
+        }
+    },
+    qc: {
+        name: 'Quebec',
+        intro: 'Quebec\'s wine industry is built on resilience, thriving in a challenging northern climate. The focus is on cold-hardy hybrid grape varieties that can withstand severe winters. The "Route des Vins" in the Eastern Townships is the heart of the region\'s viticulture and wine tourism.',
+        terroir: {
+            title: 'Terroir & Climate',
+            intro: 'A short, intense growing season with long summer days. Vineyards are often planted on south-facing slopes to maximize sun exposure. Burying vines in winter is a common practice for protection.',
+            stats: [
+                { label: 'Primary Region', value: 'Eastern Townships (Cantons-de-l\'Est)' },
+                { label: 'Avg. GDD', value: '1000-1200' },
+                { label: 'Avg. Precipitation', value: '1000mm' },
+                { label: 'Viticultural Risks', value: 'Extreme winter cold, spring frosts, short growing season' }
+            ],
+            soils: [
+                { name: 'Slate & Schist', desc: 'In the Eastern Townships, these soils provide good drainage and heat retention.' },
+                { name: 'Glacial Till', desc: 'Common throughout the region, a mix of clay, sand, and gravel.' }
+            ]
+        },
+        grapes: {
+            title: 'Grapes & Styles',
+            intro: 'Hybrid grapes are essential. Vidal Blanc, Frontenac (Noir, Gris, Blanc), and Seyval Blanc are widely planted. The wines are typically light-bodied, high in acidity, and often used for sparkling and crisp white wines.',
+            chart: { labels: ['Vidal Blanc', 'Frontenac Noir', 'Seyval Blanc', 'Maréchal Foch', 'Frontenac Gris'], data: [25, 20, 18, 15, 12] },
+            varieties: [
+                { name: 'Frontenac', desc: 'Produces deeply colored reds with cherry notes and crisp whites/rosés.' },
+                { name: 'Vidal Blanc', desc: 'Versatile grape used for dry whites, sparkling wines, and Icewine.' },
+                { name: 'Ice Cider (Cidre de Glace)', desc: 'A regional specialty, a sweet dessert beverage made from frozen apples.' },
+            ]
+        },
+        appellations: {
+            title: 'Appellations (IGP)',
+            intro: 'Quebec has established its own quality designation system, Indication Géographique Protégée (IGP), such as "Vin du Québec," ensuring authenticity of origin.',
+            hierarchy: {
+                name: 'Vin du Québec (IGP)',
+                subRegions: [
+                    { name: 'No official sub-appellations, but key regions include:' },
+                    { name: 'Eastern Townships' },
+                    { name: 'Montérégie' },
+                ]
+            }
+        },
+        gastronomy: {
+            title: 'Gastronomy',
+            intro: 'Quebec\'s cuisine is famously rich, known for its cheeses, maple syrup, and classic dishes like tourtière.',
+            dishes: [
+                { name: 'Quebec Cheese Platter', pairing: 'Crisp Seyval Blanc' },
+                { name: 'Tourtière (Meat Pie)', pairing: 'Frontenac Noir' },
+                { name: 'Maple-Glazed Salmon', pairing: 'Vidal Blanc' },
+            ]
+        }
+    },
+    ns: {
+        name: 'Nova Scotia',
+        intro: 'Nova Scotia has one of the coolest and most unique maritime climates for viticulture in North America. The industry has grown rapidly, focusing on aromatic white and traditional method sparkling wines that showcase the region\'s high natural acidity and distinct minerality.',
+        terroir: {
+            title: 'Terroir & Climate',
+            intro: 'The Bay of Fundy\'s moderating influence prevents extreme temperatures. The climate is cool and humid, with a long, slow ripening season that preserves acidity. Vineyards are carefully selected for sun exposure and protection from coastal winds.',
+            stats: [
+                { label: 'Primary Appellation', value: 'Tidal Bay' },
+                { label: 'Avg. GDD', value: '900-1100' },
+                { label: 'Avg. Precipitation', value: '1200mm' },
+                { label: 'Viticultural Risks', value: 'Hurricanes, humidity, occasional frosts' }
+            ],
+            soils: [
+                { name: 'Sandstone & Shale', desc: 'Well-drained soils left by ancient seabeds contribute to the wines\' minerality.' },
+                { name: 'Glacial Till', desc: 'A sandy loam mixture that is common in the Annapolis Valley.' }
+            ]
+        },
+        grapes: {
+            title: 'Grapes & Styles',
+            intro: 'L\'Acadie Blanc is the signature grape, a hybrid known for its crisp acidity and green apple notes. Other important varieties include Seyval Blanc, Vidal, and NY Muscat. The "Tidal Bay" appellation defines the region\'s signature white wine style.',
+            chart: { labels: ['L\'Acadie Blanc', 'Seyval Blanc', 'NY Muscat', 'Vidal', 'Geisenheim 318'], data: [30, 20, 15, 10, 10] },
+            varieties: [
+                { name: 'L\'Acadie Blanc', desc: 'Nova Scotia\'s flagship grape, producing crisp, acidic whites with citrus and mineral notes.' },
+                { name: 'Tidal Bay', desc: 'A specific appellation for a wine style: a crisp, aromatic, off-dry white that reflects the region\'s terroir.' },
+                { name: 'Traditional Method Sparkling', desc: 'A growing specialty, benefiting from high acidity similar to Champagne.' },
+            ]
+        },
+        appellations: {
+            title: 'Appellations',
+            intro: 'Nova Scotia has developed its own unique appellation, Tidal Bay, which is the first wine appellation for the province. It dictates grape varieties, style, and chemistry to ensure a consistent, high-quality signature wine.',
+            hierarchy: {
+                name: 'Nova Scotia (Provincial)',
+                subRegions: [
+                    { name: 'Tidal Bay (Appellation of Style)', 
+                      details: { 
+                        title: 'Tidal Bay', 
+                        type: 'Appellation of Style', 
+                        established: '2012', 
+                        profile: 'Tidal Bay is not a place, but a signature wine style for Nova Scotia. It is a crisp, aromatic, dry-ish white wine that must be made from 100% Nova Scotia grown grapes. The style is meant to pair perfectly with local seafood.', 
+                        requirements: 'Wines must pass a blind tasting panel. Key grape varieties include L\'Acadie Blanc, Seyval Blanc, Vidal, and Geisenheim 318. Alcohol is capped at 11%. The wine must exhibit the characteristic bright acidity and minerality of the region.',
+                        producers: 'Benjamin Bridge, Lightfoot & Wolfville, Blomidon Estate'
+                      } 
+                    },
+                ]
+            }
+        },
+        gastronomy: {
+            title: 'Gastronomy',
+            intro: 'The cuisine is defined by the Atlantic Ocean, with an abundance of fresh seafood.',
+            dishes: [
+                { name: 'Oysters on the Half Shell', pairing: 'Tidal Bay or Traditional Method Sparkling' },
+                { name: 'Lobster Rolls', pairing: 'L\'Acadie Blanc' },
+                { name: 'Seafood Chowder', pairing: 'Unoaked Chardonnay or Seyval Blanc' },
+            ]
+        }
+    }
+};
+
+let charts = {};
+
+function createRegionHTML(regionKey) {
+    const data = wineData[regionKey];
+    if (!data) return '';
+
+    const createStatCards = (stats) => stats.map(stat => `
+        <div class="bg-amber-50/50 p-4 rounded-lg text-center">
+            <p class="text-sm text-amber-800 font-semibold">${stat.label}</p>
+            <p class="text-lg text-gray-800">${stat.value}</p>
+        </div>
+    `).join('');
+    
+    const createSoilCards = (soils) => soils.map(soil => `
+        <div class="bg-white p-4 rounded-lg border">
+            <h5 class="font-semibold text-gray-800">${soil.name}</h5>
+            <p class="text-sm text-gray-600">${soil.desc}</p>
+        </div>
+    `).join('');
+
+    const createVarietyCards = (varieties) => varieties.map(v => `
+        <div class="bg-white p-4 rounded-lg border">
+            <h5 class="font-semibold text-gray-800">${v.name}</h5>
+            <p class="text-sm text-gray-600">${v.desc}</p>
+        </div>
+    `).join('');
+    
+    const createDishCards = (dishes) => dishes.map(d => `
+        <div class="bg-white p-4 rounded-lg border">
+            <h5 class="font-semibold text-gray-800">${d.name}</h5>
+            <p class="text-sm text-amber-900">Pairing: ${d.pairing}</p>
+        </div>
+    `).join('');
+    
+    const createHierarchyHTML = (node) => {
+        const detailsAttr = node.details ? `data-details='${JSON.stringify(node.details)}'` : '';
+        let html = `<button class="appellation-box text-left w-full" ${detailsAttr} ${!node.details ? 'disabled' : ''}>
+                        <strong class="text-amber-900">${node.name}</strong>
+                        ${node.desc ? `<p class="text-sm text-gray-600 mt-1">${node.desc}</p>` : ''}
+                        ${!node.details ? '<span class="text-xs text-gray-400 float-right">No details</span>' : ''}
+                    </button>`;
+        if (node.subRegions && node.subRegions.length > 0) {
+            html += `<div class="sub-region-container">`;
+            html += node.subRegions.map(sub => createHierarchyHTML(sub)).join('');
+            html += `</div>`;
+        }
+        return html;
+    };
+
+
+    return `
+        <div class="bg-white p-6 rounded-lg shadow-sm mb-8">
+            <h2 class="text-3xl font-bold text-gray-800 mb-2">${data.name}</h2>
+            <p class="text-gray-700 leading-relaxed">${data.intro}</p>
+        </div>
+
+        <div class="bg-white rounded-lg shadow-sm">
+            <div class="border-b border-gray-200">
+                <nav id="${regionKey}-tabs" class="flex -mb-px px-6 space-x-6">
+                    <button data-tab="${regionKey}-terroir" class="tab-button active text-gray-600 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Terroir & Climate</button>
+                    <button data-tab="${regionKey}-grapes" class="tab-button text-gray-600 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Grapes & Styles</button>
+                    <button data-tab="${regionKey}-appellations" class="tab-button text-gray-600 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Appellations</button>
+                    <button data-tab="${regionKey}-gastronomy" class="tab-button text-gray-600 whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Gastronomy</button>
+                </nav>
+            </div>
+            <div class="p-6">
+                <div id="${regionKey}-terroir" class="tab-content active">
+                    <h3 class="text-xl font-semibold mb-4">${data.terroir.title}</h3>
+                    <p class="mb-6">${data.terroir.intro}</p>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                        ${createStatCards(data.terroir.stats)}
+                    </div>
+                    <h4 class="font-semibold mb-3">Primary Soil Types</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        ${createSoilCards(data.terroir.soils)}
+                    </div>
+                </div>
+                <div id="${regionKey}-grapes" class="tab-content">
+                    <h3 class="text-xl font-semibold mb-4">${data.grapes.title}</h3>
+                    <p class="mb-6">${data.grapes.intro}</p>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        <div>
+                            <h4 class="font-semibold mb-3 text-center">Primary Variety Distribution</h4>
+                            <div class="chart-container">
+                                <canvas id="${regionKey}GrapesChart"></canvas>
+                            </div>
+                        </div>
+                         <div>
+                            <h4 class="font-semibold mb-3">Key Varieties & Styles</h4>
+                            <div class="space-y-3">
+                                ${createVarietyCards(data.grapes.varieties)}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div id="${regionKey}-appellations" class="tab-content">
+                    <h3 class="text-xl font-semibold mb-4">${data.appellations.title}</h3>
+                    <p class="mb-6">${data.appellations.intro}</p>
+                    <div>${createHierarchyHTML(data.appellations.hierarchy)}</div>
+                </div>
+                <div id="${regionKey}-gastronomy" class="tab-content">
+                    <h3 class="text-xl font-semibold mb-4">${data.gastronomy.title}</h3>
+                    <p class="mb-6">${data.gastronomy.intro}</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        ${createDishCards(data.gastronomy.dishes)}
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function renderChart(canvasId, type, labels, data, label) {
+    const ctx = document.getElementById(canvasId).getContext('2d');
+    if (charts[canvasId]) {
+        charts[canvasId].destroy();
+    }
+    const chartColors = ['#8B5A2B', '#C8A07D', '#EAE3D9', '#A88D6C', '#614123', '#D1C7B8', '#9F8170'];
+
+    charts[canvasId] = new Chart(ctx, {
+        type: type,
+        data: {
+            labels: labels,
+            datasets: [{
+                label: label,
+                data: data,
+                backgroundColor: chartColors,
+                borderColor: '#FDFBF8',
+                borderWidth: type === 'doughnut' ? 2 : 0
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: type === 'doughnut' ? 'bottom' : 'top',
+                    labels: {
+                        boxWidth: 20
+                    }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return `${context.label}: ${context.raw}%`;
+                        }
+                    }
+                }
+            },
+            scales: type === 'bar' ? {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: function(value) {
+                            return value + '%';
+                        }
+                    }
+                }
+            } : {}
+        }
+    });
+}
+
+function showView(viewId) {
+    document.querySelectorAll('.content-section').forEach(section => {
+        section.classList.remove('active');
+    });
+    document.getElementById(viewId).classList.add('active');
+
+    document.querySelectorAll('#main-nav .nav-button').forEach(button => {
+        button.classList.toggle('active', button.dataset.view === viewId);
+    });
+    
+    if(viewId === 'overview') {
+        renderChart('nationalProductionChart', 'bar', wineData.overview.production.labels, wineData.overview.production.data, '% of National Production');
+        renderChart('nationalGrapesChart', 'doughnut', wineData.overview.grapes.labels, wineData.overview.grapes.data, 'Key Grape Varieties');
+    } else if (wineData[viewId]) {
+        renderChart(`${viewId}GrapesChart`, 'doughnut', wineData[viewId].grapes.chart.labels, wineData[viewId].grapes.chart.data, 'Grape Varieties');
+    }
+}
+
+function showTab(tabId) {
+    const regionKey = tabId.split('-')[0];
+    document.querySelectorAll(`#${regionKey} .tab-content`).forEach(content => {
+        content.classList.remove('active');
+    });
+    document.getElementById(tabId).classList.add('active');
+
+    document.querySelectorAll(`#${regionKey}-tabs .tab-button`).forEach(button => {
+        button.classList.toggle('active', button.dataset.tab === tabId);
+    });
+}
+
+function openModal(details) {
+    const modal = document.getElementById('appellation-modal');
+    const modalContent = modal.querySelector('.transform');
+    const titleEl = document.getElementById('modal-title');
+    const contentEl = document.getElementById('modal-content');
+
+    titleEl.textContent = details.title;
+
+    let contentHTML = '';
+    if(details.type) contentHTML += `<p class="mb-2"><strong class="font-semibold text-gray-700">Type:</strong> ${details.type}</p>`;
+    if(details.established) contentHTML += `<p class="mb-4"><strong class="font-semibold text-gray-700">Established:</strong> ${details.established}</p>`;
+    if(details.profile) contentHTML += `<div class="mb-4">
+        <h4 class="font-semibold text-lg text-amber-900 mb-2 border-b pb-1">Terroir & Style Profile</h4>
+        <p class="text-gray-700">${details.profile}</p>
+    </div>`;
+    if(details.requirements) contentHTML += `<div class="mb-4">
+        <h4 class="font-semibold text-lg text-amber-900 mb-2 border-b pb-1">Key Requirements</h4>
+        <p class="text-gray-700">${details.requirements}</p>
+    </div>`;
+    if(details.producers) contentHTML += `<div>
+        <h4 class="font-semibold text-lg text-amber-900 mb-2 border-b pb-1">Benchmark Producers</h4>
+        <p class="text-gray-700">${details.producers}</p>
+    </div>`;
+
+    contentEl.innerHTML = contentHTML;
+
+    modal.classList.remove('hidden');
+    setTimeout(() => {
+        modal.classList.remove('opacity-0');
+        modalContent.classList.remove('scale-95', 'opacity-0');
+    }, 10);
+}
+
+function closeModal() {
+    const modal = document.getElementById('appellation-modal');
+    const modalContent = modal.querySelector('.transform');
+    modalContent.classList.add('scale-95', 'opacity-0');
+    modal.classList.add('opacity-0');
+    setTimeout(() => {
+        modal.classList.add('hidden');
+    }, 300);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    ['bc', 'on', 'qc', 'ns'].forEach(key => {
+        document.getElementById(key).innerHTML = createRegionHTML(key);
+    });
+
+    const mainNav = document.getElementById('main-nav');
+    mainNav.addEventListener('click', (e) => {
+        if (e.target.matches('.nav-button')) {
+            showView(e.target.dataset.view);
+        }
+    });
+
+    document.querySelector('main').addEventListener('click', (e) => {
+        const tabButton = e.target.closest('.tab-button');
+        if (tabButton) {
+            showTab(tabButton.dataset.tab);
+        }
+
+        const appellationButton = e.target.closest('.appellation-box[data-details]');
+        if (appellationButton) {
+            const details = JSON.parse(appellationButton.dataset.details);
+            openModal(details);
+        }
+    });
+
+    const modal = document.getElementById('appellation-modal');
+    const closeBtn = document.getElementById('modal-close-btn');
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+            closeModal();
+        }
+    });
+    closeBtn.addEventListener('click', closeModal);
+
+    showView('overview');
+});
+</script>
+</body>
+</html>
+
